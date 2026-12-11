@@ -4,6 +4,8 @@
     <application
         android:allowBackup="true"
         android:label="LT HTML Viewer"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -21,25 +23,19 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="content"
-                    android:mimeType="text/html" />
+                <data android:scheme="content" android:mimeType="text/html" />
             </intent-filter>
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data
-                    android:scheme="content"
-                    android:mimeType="application/xhtml+xml" />
+                <data android:scheme="content" android:mimeType="application/xhtml+xml" />
             </intent-filter>
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data
-                    android:scheme="file"
-                    android:mimeType="text/html" />
+                <data android:scheme="file" android:mimeType="text/html" />
             </intent-filter>
 
             <intent-filter>
@@ -50,5 +46,4 @@
 
         </activity>
     </application>
-
 </manifest>
