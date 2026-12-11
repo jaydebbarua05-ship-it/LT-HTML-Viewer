@@ -9,29 +9,34 @@ permissions:
 
 jobs:
   build:
-    name: Build LT HTML Viewer
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Check HTML file
+        run: |
+          if [ ! -f index.html ]; then
+            echo "ERROR: Root index.html file not found"
+            exit 1
+          fi
+
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Create Android project
         run: |
           mkdir -p app/src/main/java/com/lt/htmlviewer
-          mkdir -p app/src/main/res/values
           mkdir -p app/src/main/assets
+
+          cp index.html app/src/main/assets/index.html
 
           cat > settings.gradle <<'EOF'
           pluginManagement {
@@ -48,8 +53,8 @@ jobs:
                   mavenCentral()
               }
           }
-          rootProject.name = "LTHTMLViewer"
-          include(":app")
+          rootProject.name = "LT HTML Viewer"
+          include ':app'
           EOF
 
           cat > build.gradle <<'EOF'
@@ -77,21 +82,14 @@ jobs:
           }
           EOF
 
-          cat > app/src/main/res/values/strings.xml <<'EOF'
-          <resources>
-              <string name="app_name">LT HTML Viewer</string>
-          </resources>
-          EOF
-
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
               <uses-permission android:name="android.permission.INTERNET"/>
 
               <application
-                  android:label="@string/app_name"
+                  android:label="LT HTML Viewer"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:allowBackup="false">
+                  android:usesCleartextTraffic="true">
 
                   <activity
                       android:name=".MainActivity"
@@ -110,84 +108,9 @@ jobs:
                           <data android:scheme="file" android:mimeType="text/html"/>
                           <data android:scheme="content" android:mimeType="application/xhtml+xml"/>
                       </intent-filter>
-
                   </activity>
               </application>
           </manifest>
-          EOF
-
-          cat > app/src/main/assets/index.html <<'EOF'
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>LT HTML Viewer</title>
-          <style>
-          *{box-sizing:border-box;margin:0;padding:0}
-          body{background:#0b1220;color:white;font-family:Arial,sans-serif}
-          header{padding:18px;background:#121d30;text-align:center}
-          header h2{color:#38bdf8;font-size:23px}
-          header p{color:#94a3b8;font-size:12px;margin-top:5px}
-          .container{max-width:900px;margin:auto;padding:15px}
-          .panel{background:#121d30;padding:15px;border-radius:12px;margin-bottom:15px;border:1px solid #263852}
-          h3{font-size:16px;margin-bottom:12px;color:#38bdf8}
-          textarea{width:100%;height:260px;background:#080e19;color:#dbeafe;border:1px solid #334155;border-radius:8px;padding:12px;font-size:14px;resize:vertical;font-family:monospace}
-          button,.upload{display:inline-block;border:0;padding:11px 15px;border-radius:7px;background:#0284c7;color:white;font-weight:bold;margin:5px 3px 0 0}
-          button.secondary{background:#334155}
-          button.green{background:#16a34a}
-          input[type=file]{display:none}
-          iframe{width:100%;height:400px;background:white;border:0;border-radius:8px}
-          footer{text-align:center;color:#64748b;font-size:12px;padding:20px}
-          </style>
-          </head>
-          <body>
-          <header><h2>LT HTML VIEWER</h2><p>HTML Editor & Viewer</p></header>
-          <div class="container">
-          <div class="panel">
-          <h3>HTML Editor</h3>
-          <textarea id="editor" spellcheck="false"><!DOCTYPE html>
-          <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>My Website</title></head>
-          <body style="font-family:Arial;text-align:center;padding:30px"><h1>Welcome!</h1><p>Your HTML website is working.</p></body></html></textarea>
-          <button onclick="runCode()">▶ Run Preview</button>
-          <button class="secondary" onclick="copyCode()">Copy Code</button>
-          <button class="green" onclick="downloadHTML()">Download HTML</button>
-          <label class="upload">Open HTML<input type="file" accept=".html,.htm,text/html" onchange="openFile(event)"></label>
-          </div>
-          <div class="panel">
-          <h3>Website Preview</h3>
-          <button onclick="runCode()">↻ Refresh</button>
-          <button class="secondary" onclick="document.getElementById('preview').requestFullscreen()">⛶ Full Screen</button>
-          <iframe id="preview" title="HTML Preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" allowfullscreen></iframe>
-          </div>
-          </div>
-          <footer>LT HTML VIEWER © 2026</footer>
-          <script>
-          const editor=document.getElementById("editor");
-          const preview=document.getElementById("preview");
-          function runCode(){preview.srcdoc=editor.value}
-          function copyCode(){
-            if(navigator.clipboard && navigator.clipboard.writeText){
-              navigator.clipboard.writeText(editor.value).then(()=>alert("HTML Code Copied!")).catch(()=>alert("Copy not supported"));
-            }else{alert("Copy not supported")}
-          }
-          function downloadHTML(){
-            const blob=new Blob([editor.value],{type:"text/html"});
-            const url=URL.createObjectURL(blob);
-            const a=document.createElement("a");
-            a.href=url;a.download="index.html";a.click();
-            setTimeout(()=>URL.revokeObjectURL(url),3000);
-          }
-          function openFile(event){
-            const file=event.target.files[0];if(!file)return;
-            const reader=new FileReader();
-            reader.onload=function(){editor.value=reader.result;runCode()};
-            reader.readAsText(file);event.target.value="";
-          }
-          runCode();
-          </script>
-          </body>
-          </html>
           EOF
 
           cat > app/src/main/java/com/lt/htmlviewer/MainActivity.java <<'EOF'
@@ -196,77 +119,118 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.net.Uri;
-          import android.webkit.*;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebChromeClient;
+          import android.webkit.ValueCallback;
+          import android.webkit.DownloadListener;
           import android.content.Intent;
-          import android.view.ViewGroup;
-          import android.widget.FrameLayout;
-          import android.widget.Toast;
+          import android.content.ContentResolver;
+          import android.database.Cursor;
           import android.provider.OpenableColumns;
-          import java.io.*;
+          import android.widget.Toast;
+          import android.app.DownloadManager;
+          import android.os.Environment;
+          import android.content.Context;
+          import java.io.InputStream;
+          import java.io.ByteArrayOutputStream;
 
           public class MainActivity extends Activity {
-              WebView web;
+              WebView webView;
 
               @Override
-              public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  web = new WebView(this);
-                  setContentView(web);
-                  WebSettings s = web.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setAllowFileAccess(true);
-                  s.setAllowContentAccess(true);
-                  s.setBuiltInZoomControls(true);
-                  s.setDisplayZoomControls(false);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  web.setWebChromeClient(new WebChromeClient());
-                  web.setWebViewClient(new WebViewClient());
-                  web.setDownloadListener((url, agent, disposition, mime, length) -> {
-                      Toast.makeText(this,"Download link: "+url,Toast.LENGTH_LONG).show();
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  webView = new WebView(this);
+                  setContentView(webView);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setBuiltInZoomControls(true);
+                  settings.setDisplayZoomControls(false);
+                  settings.setSupportZoom(true);
+
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.setWebChromeClient(new WebChromeClient());
+
+                  webView.setDownloadListener((url, userAgent, disposition, mimeType, length) -> {
+                      try {
+                          DownloadManager.Request request =
+                              new DownloadManager.Request(Uri.parse(url));
+                          request.setNotificationVisibility(
+                              DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                          request.setDestinationInExternalPublicDir(
+                              Environment.DIRECTORY_DOWNLOADS,
+                              "downloaded_file");
+                          DownloadManager manager =
+                              (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                          manager.enqueue(request);
+                          Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show();
+                      } catch (Exception e) {
+                          Toast.makeText(this, "Download failed", Toast.LENGTH_LONG).show();
+                      }
                   });
 
-                  Uri uri = getIntent().getData();
-                  if (uri != null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
-                      openHtml(uri);
-                  } else {
-                      web.loadUrl("file:///android_asset/index.html");
-                  }
+                  openIncomingFile();
               }
 
-              private void openHtml(Uri uri) {
+              private void openIncomingFile() {
+                  Uri uri = getIntent().getData();
+
+                  if (uri == null) {
+                      webView.loadUrl("file:///android_asset/index.html");
+                      return;
+                  }
+
                   try {
-                      InputStream in = getContentResolver().openInputStream(uri);
-                      if (in == null) throw new Exception("Cannot open file");
-                      ByteArrayOutputStream out = new ByteArrayOutputStream();
+                      InputStream input = getContentResolver().openInputStream(uri);
+                      if (input == null) throw new Exception("Cannot open file");
+
+                      ByteArrayOutputStream output = new ByteArrayOutputStream();
                       byte[] buffer = new byte[8192];
-                      int n;
-                      while ((n = in.read(buffer)) != -1) out.write(buffer,0,n);
-                      in.close();
-                      String html = out.toString("UTF-8");
-                      web.loadDataWithBaseURL("https://local.html/",html,"text/html","UTF-8",null);
+                      int count;
+
+                      while ((count = input.read(buffer)) != -1) {
+                          output.write(buffer, 0, count);
+                      }
+
+                      input.close();
+
+                      String html = output.toString("UTF-8");
+                      webView.loadDataWithBaseURL(
+                          "file:///android_asset/",
+                          html,
+                          "text/html",
+                          "UTF-8",
+                          null
+                      );
                   } catch (Exception e) {
-                      Toast.makeText(this,"HTML file open failed",Toast.LENGTH_LONG).show();
-                      web.loadUrl("file:///android_asset/index.html");
+                      Toast.makeText(this, "Cannot open HTML file", Toast.LENGTH_LONG).show();
+                      webView.loadUrl("file:///android_asset/index.html");
                   }
               }
 
               @Override
               public void onBackPressed() {
-                  if (web != null && web.canGoBack()) web.goBack();
-                  else super.onBackPressed();
-              }
-
-              @Override
-              protected void onDestroy() {
-                  if (web != null) web.destroy();
-                  super.onDestroy();
+                  if (webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
               }
           }
           EOF
 
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle wrapper --gradle-version 8.9
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
