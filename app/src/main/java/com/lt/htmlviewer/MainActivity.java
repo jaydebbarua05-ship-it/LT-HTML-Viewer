@@ -1,42 +1,172 @@
 
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+package com.lt.htmlviewer;
 
-    <application
-        android:allowBackup="true"
-        android:label="LT HTML Viewer"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:supportsRtl="true">
+import android.app.Activity;
+import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop">
+public class MainActivity extends Activity {
 
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+    private EditText editor;
+    private Uri openedUri;
+    private WebView webView;
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="content" android:mimeType="text/html"/>
-            </intent-filter>
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        openIncomingFile(getIntent());
+        showEditor();
+    }
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <data android:scheme="content" android:mimeType="application/xhtml+xml"/>
-            </intent-filter>
+    private void openIncomingFile(Intent intent) {
+        if (intent == null) return;
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <data android:scheme="file" android:mimeType="text/html"/>
-            </intent-filter>
+        Uri uri = intent.getData();
 
-        </activity>
-    </application>
-</manifest>
+        if (uri == null &&
+            Intent.ACTION_SEND.equals(intent.getAction())) {
+            Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream instanceof Uri) uri = (Uri) stream;
+        }
+
+        if (uri != null) {
+            openedUri = uri;
+            try {
+                int flags = intent.getFlags();
+                if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+                    getContentResolver().takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    );
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void showEditor() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(16, 16, 16, 16);
+
+        editor = new EditText(this);
+        editor.setGravity(0x03);
+        editor.setTextSize(14);
+        editor.setHint("यहाँ HTML कोड दिखाई देगा...");
+        layout.addView(editor, new LinearLayout.LayoutParams(
+            -1, 0, 1
+        ));
+
+        Button save = new Button(this);
+        save.setText("Save File");
+        save.setOnClickListener(v -> saveFile());
+        layout.addView(save);
+
+        Button preview = new Button(this);
+        preview.setText("Run / View");
+        preview.setOnClickListener(v -> showPreview());
+        layout.addView(preview);
+
+        setContentView(layout);
+
+        if (openedUri != null) readFile();
+    }
+
+    private void readFile() {
+        try (InputStream in =
+             getContentResolver().openInputStream(openedUri);
+             BufferedReader reader = new BufferedReader(
+                 new InputStreamReader(in, "UTF-8"))) {
+
+            StringBuilder text = new StringBuilder();
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                text.append(line).append("\n");
+            }
+
+            editor.setText(text.toString());
+
+        } catch (Exception e) {
+            Toast.makeText(this,
+                "File open नहीं हुई: " + e.getMessage(),
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveFile() {
+        if (openedUri == null) {
+            Toast.makeText(this,
+                "पहले HTML फाइल खोलें",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try (OutputStream out =
+             getContentResolver().openOutputStream(openedUri, "wt");
+             OutputStreamWriter writer =
+             new OutputStreamWriter(out, "UTF-8")) {
+
+            writer.write(editor.getText().toString());
+            writer.flush();
+
+            Toast.makeText(this,
+                "File saved",
+                Toast.LENGTH_SHORT).show();
+
+        } catch (Exception e) {
+            Toast.makeText(this,
+                "Save नहीं हो सका। इस फाइल में Write अनुमति नहीं मिली हो सकती।",
+                Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showPreview() {
+        webView = new WebView(this);
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.setWebViewClient(new WebViewClient());
+
+        webView.loadDataWithBaseURL(
+            openedUri != null ? openedUri.toString() : null,
+            editor.getText().toString(),
+            "text/html",
+            "UTF-8",
+            null
+        );
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+
+        Button back = new Button(this);
+        back.setText("Back to Editor");
+        back.setOnClickListener(v -> showEditor());
+
+        layout.addView(back);
+        layout.addView(webView, new LinearLayout.LayoutParams(
+            -1, 0, 1
+        ));
+
+        setContentView(layout);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView != null) {
+            webView = null;
+            showEditor();
+        } else {
+            super.onBackPressed();
+        }
+    }
+}
