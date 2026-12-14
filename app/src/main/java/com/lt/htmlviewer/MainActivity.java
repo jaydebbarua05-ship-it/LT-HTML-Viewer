@@ -7,10 +7,19 @@ import android.content.Intent;
 import android.net.Uri;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import android.app.DownloadManager;
+import android.os.Environment;
+import android.webkit.URLUtil;
+import android.content.Context;
+
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.BufferedReader;
@@ -43,15 +52,6 @@ public class MainActivity extends Activity {
 
         if (uri != null) {
             openedUri = uri;
-            try {
-                int flags = intent.getFlags();
-                if ((flags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
-                    getContentResolver().takePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    );
-                }
-            } catch (Exception ignored) {
-            }
         }
     }
 
@@ -64,13 +64,11 @@ public class MainActivity extends Activity {
         editor.setGravity(0x03);
         editor.setTextSize(14);
         editor.setHint("यहाँ HTML कोड दिखाई देगा...");
-        layout.addView(editor, new LinearLayout.LayoutParams(
-            -1, 0, 1
-        ));
+        layout.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
 
         Button save = new Button(this);
-        save.setText("Save File");
-        save.setOnClickListener(v -> saveFile());
+        save.setText("Download HTML");
+        save.setOnClickListener(v -> downloadHTML());
         layout.addView(save);
 
         Button preview = new Button(this);
@@ -84,8 +82,7 @@ public class MainActivity extends Activity {
     }
 
     private void readFile() {
-        try (InputStream in =
-             getContentResolver().openInputStream(openedUri);
+        try (InputStream in = getContentResolver().openInputStream(openedUri);
              BufferedReader reader = new BufferedReader(
                  new InputStreamReader(in, "UTF-8"))) {
 
@@ -99,65 +96,81 @@ public class MainActivity extends Activity {
             editor.setText(text.toString());
 
         } catch (Exception e) {
-            Toast.makeText(this,
-                "File open नहीं हुई: " + e.getMessage(),
-                Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "File open नहीं हुई", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void saveFile() {
-        if (openedUri == null) {
-            Toast.makeText(this,
-                "पहले HTML फाइल खोलें",
-                Toast.LENGTH_SHORT).show();
-            return;
-        }
+    private void downloadHTML() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/html");
+        intent.putExtra(Intent.EXTRA_TITLE, "index.html");
+        startActivityForResult(intent, 1001);
+    }
 
-        try (OutputStream out =
-             getContentResolver().openOutputStream(openedUri, "wt");
-             OutputStreamWriter writer =
-             new OutputStreamWriter(out, "UTF-8")) {
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
 
-            writer.write(editor.getText().toString());
-            writer.flush();
+        if (requestCode == 1001 && resultCode == RESULT_OK && data != null) {
+            Uri uri = data.getData();
 
-            Toast.makeText(this,
-                "File saved",
-                Toast.LENGTH_SHORT).show();
+            try (OutputStream out = getContentResolver().openOutputStream(uri);
+                 OutputStreamWriter writer = new OutputStreamWriter(out, "UTF-8")) {
 
-        } catch (Exception e) {
-            Toast.makeText(this,
-                "Save नहीं हो सका। इस फाइल में Write अनुमति नहीं मिली हो सकती।",
-                Toast.LENGTH_LONG).show();
+                writer.write(editor.getText().toString());
+                writer.flush();
+
+                Toast.makeText(this, "HTML Downloaded Successfully!", Toast.LENGTH_LONG).show();
+
+            } catch (Exception e) {
+                Toast.makeText(this, "Download नहीं हुआ: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+            }
         }
     }
 
     private void showPreview() {
         webView = new WebView(this);
+
         webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setAllowFileAccess(true);
+        webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
+        webView.getSettings().setSupportMultipleWindows(true);
+
+        webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient());
 
-        webView.loadDataWithBaseURL(
-            openedUri != null ? openedUri.toString() : null,
-            editor.getText().toString(),
-            "text/html",
-            "UTF-8",
-            null
-        );
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void download(String html) {
+                runOnUiThread(() -> downloadHTML());
+            }
+        }, "Android");
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
 
         Button back = new Button(this);
         back.setText("Back to Editor");
-        back.setOnClickListener(v -> showEditor());
+        back.setOnClickListener(v -> {
+            webView = null;
+            showEditor();
+        });
 
         layout.addView(back);
-        layout.addView(webView, new LinearLayout.LayoutParams(
-            -1, 0, 1
-        ));
+        layout.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         setContentView(layout);
+
+        webView.loadDataWithBaseURL(
+            openedUri != null ? openedUri.toString() : "https://localhost/",
+            editor.getText().toString(),
+            "text/html",
+            "UTF-8",
+            null
+        );
     }
 
     @Override
