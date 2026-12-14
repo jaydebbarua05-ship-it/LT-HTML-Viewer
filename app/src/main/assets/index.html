@@ -1,3 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101525">
+<title>LT HTML Viewer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101525;color:#f4f6fb;font-family:Arial,sans-serif}
+header{padding:18px 16px;background:#182238;border-bottom:1px solid #2b3852}
+h1{font-size:21px;margin:0}
+main{max-width:1000px;margin:auto;padding:16px}
+p{color:#bac5d8;line-height:1.5}
+textarea{width:100%;min-height:280px;resize:vertical;padding:14px;border:1px solid #35435e;border-radius:10px;background:#0b1220;color:#e8eef9;font:14px/1.5 monospace;outline:none}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 20px}
+button{border:0;border-radius:8px;padding:12px 16px;background:#2563eb;color:white;font-weight:700;font-size:14px}
+button.secondary{background:#34435e}
+button:active{opacity:.8}
+h2{font-size:17px;margin:20px 0 10px}
+iframe{width:100%;height:300px;border:1px solid #35435e;border-radius:10px;background:white}
+.note{font-size:12px;color:#9eabc1}
+</style>
+</head>
+<body>
+<header><h1>LT HTML Viewer</h1></header>
+<main>
+  <p>अपना HTML कोड नीचे लिखें। Preview देखने या HTML फाइल सेव करने के लिए बटन दबाएँ।</p>
+
+  <textarea id="editor" spellcheck="false" aria-label="HTML code"><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My HTML Page</title>
+</head>
+<body>
+  <h1>Hello World!</h1>
+  <p>यह आपका HTML पेज है।</p>
+</body>
+</html></textarea>
+
+  <div class="buttons">
+    <button type="button" onclick="runPreview()">Run Preview</button>
+    <button type="button" class="secondary" onclick="downloadHTML()">Download HTML</button>
+    <button type="button" class="secondary" onclick="copyCode()">Copy Code</button>
+  </div>
+
+  <h2>Preview</h2>
+  <iframe id="preview" title="HTML preview" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+  <p class="note">Download HTML दबाने पर Android ऐप में फाइल सेव करने का विकल्प खुलेगा।</p>
+</main>
+
+<script>
+const editor = document.getElementById("editor");
+const preview = document.getElementById("preview");
+
+function runPreview() {
+    preview.srcdoc = editor.value;
+}
+
+function copyCode() {
+    const text = editor.value;
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text)
+            .then(() => alert("Code copied"))
+            .catch(() => fallbackCopy(text));
+    } else {
+        fallbackCopy(text);
+    }
+}
+
+function fallbackCopy(text) {
+    editor.focus();
+    editor.select();
+    try {
+        document.execCommand("copy");
+        alert("Code copied");
+    } catch (e) {
+        alert("Copy नहीं हो पाया");
+    }
+}
 
 function downloadHTML() {
 
@@ -29,3 +111,8 @@ function downloadHTML() {
 
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
+
+runPreview();
+</script>
+</body>
+</html>
