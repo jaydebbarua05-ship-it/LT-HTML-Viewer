@@ -31,10 +31,32 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Debug AndroidManifest XML
+        run: |
+          echo "Checking AndroidManifest.xml..."
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          try:
+              ET.parse(path)
+              print("XML syntax is valid.")
+          except ET.ParseError as e:
+              print("MANIFEST XML ERROR:", e)
+              raise
+
+          print("\nMANIFEST CONTENT WITH LINE NUMBERS:")
+          with open(path, encoding="utf-8") as f:
+              for number, line in enumerate(f, 1):
+                  print(f"{number}: {line.rstrip()}")
+          PY
+
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace --info
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: LT-HTML-Viewer-APK
