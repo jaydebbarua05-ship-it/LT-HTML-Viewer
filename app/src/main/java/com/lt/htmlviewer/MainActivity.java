@@ -2,184 +2,280 @@
 package com.lt.htmlviewer;
 
 import android.app.Activity;
-import android.os.Bundle;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
-import android.webkit.DownloadListener;
-import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
 import android.webkit.ValueCallback;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.webkit.JavascriptInterface;
+import android.widget.FrameLayout;
 import android.widget.Toast;
-import android.app.DownloadManager;
-import android.os.Environment;
-import android.webkit.URLUtil;
-import android.content.Context;
 
-import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 
 public class MainActivity extends Activity {
 
-    private EditText editor;
-    private Uri openedUri;
     private WebView webView;
+    private FrameLayout rootLayout;
+    private FrameLayout fullScreenContainer;
+
+    private View customView;
+    private WebChromeClient.CustomViewCallback customViewCallback;
+
+    private ValueCallback<Uri[]> fileCallback;
+
+    private static final int FILE_REQUEST = 1001;
+    private static final int SAVE_REQUEST = 1002;
+
+    private String pendingHtml;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        openIncomingFile(getIntent());
-        showEditor();
+        openWebsite();
     }
 
-    private void openIncomingFile(Intent intent) {
-        if (intent == null) return;
+    private void openWebsite() {
 
-        Uri uri = intent.getData();
+        rootLayout = new FrameLayout(this);
 
-        if (uri == null &&
-            Intent.ACTION_SEND.equals(intent.getAction())) {
-            Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (stream instanceof Uri) uri = (Uri) stream;
-        }
+        webView = new WebView(this);
 
-        if (uri != null) {
-            openedUri = uri;
-        }
-    }
+        WebSettings settings = webView.getSettings();
 
-    private void showEditor() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(16, 16, 16, 16);
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setMixedContentMode(
+            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        );
 
-        editor = new EditText(this);
-        editor.setGravity(0x03);
-        editor.setTextSize(14);
-        editor.setHint("यहाँ HTML कोड दिखाई देगा...");
-        layout.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
-        Button save = new Button(this);
-        save.setText("Download HTML");
-        save.setOnClickListener(v -> downloadHTML());
-        layout.addView(save);
+        webView.addJavascriptInterface(new DownloadBridge(), "LTAndroid");
 
-        Button preview = new Button(this);
-        preview.setText("Run / View");
-        preview.setOnClickListener(v -> showPreview());
-        layout.addView(preview);
+        webView.setWebViewClient(new WebViewClient());
 
-        setContentView(layout);
+        webView.setWebChromeClient(new WebChromeClient() {
 
-        if (openedUri != null) readFile();
-    }
+            @Override
+            public boolean onShowFileChooser(
+                WebView view,
+                ValueCallback<Uri[]> callback,
+                FileChooserParams params
+            ) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                }
 
-    private void readFile() {
-        try (InputStream in = getContentResolver().openInputStream(openedUri);
-             BufferedReader reader = new BufferedReader(
-                 new InputStreamReader(in, "UTF-8"))) {
+                fileCallback = callback;
 
-            StringBuilder text = new StringBuilder();
-            String line;
+                Intent intent = params.createIntent();
 
-            while ((line = reader.readLine()) != null) {
-                text.append(line).append("\n");
+                try {
+                    startActivityForResult(intent, FILE_REQUEST);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    Toast.makeText(
+                        MainActivity.this,
+                        "File chooser नहीं खुला",
+                        Toast.LENGTH_SHORT
+                    ).show();
+                    return false;
+                }
+
+                return true;
             }
 
-            editor.setText(text.toString());
+            @Override
+            public void onShowCustomView(
+                View view,
+                CustomViewCallback callback
+            ) {
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
 
-        } catch (Exception e) {
-            Toast.makeText(this, "File open नहीं हुई", Toast.LENGTH_LONG).show();
-        }
+                customView = view;
+                customViewCallback = callback;
+
+                fullScreenContainer = new FrameLayout(MainActivity.this);
+
+                fullScreenContainer.addView(
+                    view,
+                    new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                );
+
+                setContentView(fullScreenContainer);
+
+                getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN
+                );
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideFullScreen();
+            }
+        });
+
+        rootLayout.addView(
+            webView,
+            new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        setContentView(rootLayout);
+
+        webView.loadUrl("file:///android_asset/index.html");
     }
 
-    private void downloadHTML() {
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/html");
-        intent.putExtra(Intent.EXTRA_TITLE, "index.html");
-        startActivityForResult(intent, 1001);
+    private class DownloadBridge {
+
+        @JavascriptInterface
+        public void saveHtml(String html) {
+            runOnUiThread(() -> {
+                pendingHtml = html;
+
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("text/html");
+                intent.putExtra(Intent.EXTRA_TITLE, "index.html");
+
+                startActivityForResult(intent, SAVE_REQUEST);
+            });
+        }
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    protected void onActivityResult(
+        int requestCode,
+        int resultCode,
+        Intent data
+    ) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == 1001 && resultCode == RESULT_OK && data != null) {
-            Uri uri = data.getData();
+        if (requestCode == FILE_REQUEST) {
 
-            try (OutputStream out = getContentResolver().openOutputStream(uri);
-                 OutputStreamWriter writer = new OutputStreamWriter(out, "UTF-8")) {
+            if (fileCallback != null) {
+                Uri[] results = null;
 
-                writer.write(editor.getText().toString());
-                writer.flush();
+                if (resultCode == RESULT_OK && data != null) {
+                    Uri uri = data.getData();
 
-                Toast.makeText(this, "HTML Downloaded Successfully!", Toast.LENGTH_LONG).show();
+                    if (uri != null) {
+                        results = new Uri[]{uri};
+                    }
+                }
 
-            } catch (Exception e) {
-                Toast.makeText(this, "Download नहीं हुआ: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
+                fileCallback.onReceiveValue(results);
+                fileCallback = null;
             }
+
+        } else if (requestCode == SAVE_REQUEST) {
+
+            if (resultCode == RESULT_OK &&
+                data != null &&
+                data.getData() != null &&
+                pendingHtml != null) {
+
+                try (
+                    OutputStream out = getContentResolver()
+                        .openOutputStream(data.getData());
+
+                    OutputStreamWriter writer =
+                        new OutputStreamWriter(out, "UTF-8")
+                ) {
+                    writer.write(pendingHtml);
+                    writer.flush();
+
+                    Toast.makeText(
+                        this,
+                        "HTML डाउनलोड हो गई",
+                        Toast.LENGTH_LONG
+                    ).show();
+
+                } catch (Exception e) {
+                    Toast.makeText(
+                        this,
+                        "Download नहीं हुआ: " + e.getMessage(),
+                        Toast.LENGTH_LONG
+                    ).show();
+                }
+            }
+
+            pendingHtml = null;
         }
     }
 
-    private void showPreview() {
-        webView = new WebView(this);
+    private void hideFullScreen() {
 
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true);
-        webView.getSettings().setAllowFileAccess(true);
-        webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(true);
-        webView.getSettings().setSupportMultipleWindows(true);
+        if (customView == null) return;
 
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient());
+        if (fullScreenContainer != null) {
+            fullScreenContainer.removeAllViews();
+        }
 
-        webView.addJavascriptInterface(new Object() {
-            @JavascriptInterface
-            public void download(String html) {
-                runOnUiThread(() -> downloadHTML());
-            }
-        }, "Android");
+        customView = null;
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-
-        Button back = new Button(this);
-        back.setText("Back to Editor");
-        back.setOnClickListener(v -> {
-            webView = null;
-            showEditor();
-        });
-
-        layout.addView(back);
-        layout.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        setContentView(layout);
-
-        webView.loadDataWithBaseURL(
-            openedUri != null ? openedUri.toString() : "https://localhost/",
-            editor.getText().toString(),
-            "text/html",
-            "UTF-8",
-            null
+        getWindow().clearFlags(
+            WindowManager.LayoutParams.FLAG_FULLSCREEN
         );
+
+        setContentView(rootLayout);
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+
+        fullScreenContainer = null;
     }
 
     @Override
     public void onBackPressed() {
-        if (webView != null) {
-            webView = null;
-            showEditor();
+
+        if (customView != null) {
+            hideFullScreen();
+        } else if (webView != null && webView.canGoBack()) {
+            webView.goBack();
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(null);
+            fileCallback = null;
+        }
+
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+
+        super.onDestroy();
     }
 }
