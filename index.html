@@ -1,7 +1,19 @@
 
 function downloadHTML() {
+
+    const html = editor.value;
+
+    // Android App
+    if (window.LTAndroid &&
+        typeof window.LTAndroid.saveHtml === "function") {
+
+        window.LTAndroid.saveHtml(html);
+        return;
+    }
+
+    // Normal Website Browser
     const blob = new Blob(
-        [editor.value],
+        [html],
         { type: "text/html;charset=utf-8" }
     );
 
